@@ -58,7 +58,9 @@ typedef struct acolyte_TAG {
 
 
 void progress_runestone(Runestone *stone) {
+	printf("progress_runestone %i -> ", stone->degree);
 	stone->degree = (stone->degree + 1) % MAX_DEGREE;
+	printf("%i\n", stone->degree);
 	/*int i = 0;
 	while(i < MARKS_COUNT) {
 		if (stone->marks[i] == mistletoe) {
@@ -72,11 +74,13 @@ void progress_runestone(Runestone *stone) {
 }
 
 void regress_runestone(Runestone *stone) {
+	printf("regress_runestone %i -> ", stone->degree);
 	if (stone->degree == 0) {
 		stone->degree = MAX_DEGREE - 1;
 	} else {
 		stone->degree--;
 	}
+	printf("%i\n", stone->degree);
 	/*int i = 0;
 	while(i < MARKS_COUNT) {
 		if (stone->marks[i] == oregano) {
@@ -90,10 +94,12 @@ void regress_runestone(Runestone *stone) {
 }
 
 void regress_runestone_n(Runestone *stone, int degree) {
+	printf("regress_runestone %i by %i -> ", stone->degree, degree);
 	stone->degree -= degree;
 	if (stone->degree < 0) {
 		stone->degree += MAX_DEGREE;
 	}
+	printf("%i\n", stone->degree);
 }
 int degree(Runestone *stone) {
 	return stone->degree;
@@ -144,11 +150,19 @@ typedef struct pentacle_TAG {
 	int citrine_pos; // North = 0, Clockwise
 } Pentacle;
 
-void increment_citrine(Pentacle *pentacle) {
+void increment_citrine_ccw(Pentacle *pentacle) {
 	if (pentacle->citrine_pos == 0) {
 		pentacle->citrine_pos = 4;
 	} else {
 		pentacle->citrine_pos--;
+	}
+}
+
+void increment_citrine_cw(Pentacle *pentacle) {
+	if (pentacle->citrine_pos == 4) {
+		pentacle->citrine_pos = 0;
+	} else {
+		pentacle->citrine_pos++;
 	}
 }
 
@@ -186,10 +200,22 @@ Acolyte make_acolyte(Sigil sigil) {
 
 void balance_scale(BrassWeightingScale *scale) {
 	if (scale->sides[0].runestone_count > scale->sides[1].runestone_count + 3) {
-		scale->sides[0].runestone_count--;
+		scale->sides[0].runestone_count -= 4;
+		printf("REBALANCE!!!\n");
 	} else if (scale->sides[1].runestone_count > scale->sides[0].runestone_count + 3) {
-		scale->sides[1].runestone_count--;
+		scale->sides[1].runestone_count -= 4;
+		printf("REBALANCE!!!\n");
 	}
+}
+
+int invert(int degree) {
+	int new_degree = 0;
+	for(int j=0; j<7; j++) {
+		new_degree *= 3;
+		new_degree += degree % 3;
+		degree /= 3;
+	}
+	return new_degree;
 }
 
 int main(int argc, char **argv) {
@@ -296,15 +322,18 @@ int main(int argc, char **argv) {
 	}
 
 	int acolyte_idx = 0;
-	while(1) {
-		int i;
-		fscanf(input, "%i", &i);
-		set_runestone(&acolytes[i].runestone, i);
-		i = getc(input);
-		if (i == ',') {
+	for(int i=0; i<acolyte_count; i++) {
+		int j;
+		fscanf(input, "%i", &j);
+		printf("Acolyte %i runestone %i\n", i, j);
+		set_runestone(&acolytes[i].runestone, j);
+		j = getc(input);
+		if (j == ',') {
 			continue;
-		} else if (i == '\n') {
+		} else if (j == '\n') {
 			break;
+		} else {
+			printf("Invalid runestone value\n"); return 1;
 		}
 	}
 
@@ -317,7 +346,24 @@ int main(int argc, char **argv) {
 		Sigil sigil = acolytes[acolyte_idx].sigil;
 		int next_run_count = 1;
 		for(int i=0; i<run_count; i++) {
-			printf("Running sigil %s %lx\n", sigil_names[sigil], altar.west);
+			printf("State:\n");
+			printf("  Altar west=%i east=%i\n", altar.west->stones[0].degree, altar.east->stones[0].degree);
+			printf("  Bag %i\n", bag_on_second_smallest_tree.stones[0].degree);
+			printf("  Pentacle citrine_pos=%i", chalk_circle.citrine_pos);
+			for(int i=0; i<5; i++) {
+				printf(" point%i=%i", i, chalk_circle.bowl_at_point[i].stones[0].degree);
+			}
+			printf("\n");
+			printf("  Scales left=");
+			for(int i=0; i<scale_near_altar.sides[0].runestone_count; i++) {
+				printf(" %i", scale_near_altar.sides[0].stones[i].degree);
+			}
+			printf(" right=");
+			for(int i=0; i<scale_near_altar.sides[1].runestone_count; i++) {
+				printf(" %i", scale_near_altar.sides[1].stones[i].degree);
+			}
+			printf("\n  Tuning forks: %i\n\n", basin_discarded_tuning_forks);
+			printf("Running sigil %s %lx %i %i\n", sigil_names[sigil], altar.west, altar.west->stones[0].degree, altar.east->stones[0].degree);
 			fflush(stdout);
 			switch(sigil) {
 				case aries:
@@ -325,19 +371,20 @@ int main(int argc, char **argv) {
 						Runestone *runestone = &altar.west->stones[0];
 						int deg = degree(runestone);
 						Acolyte *acolyte = &acolytes[deg];
+						printf("aries: deg=%i acolyte_runestone=%i\n", deg, acolyte->runestone.degree);
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[chalk_circle.citrine_pos];
 						citrine_bowl->runestone_count = 1;
 						move_runestone(&acolyte->runestone, &citrine_bowl->stones[0]);
-						init_runestone(&acolyte->runestone);
-						increment_citrine(&chalk_circle);
+						increment_citrine_ccw(&chalk_circle);
 						break;
 					}
 				case taurus:
 					{
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[chalk_circle.citrine_pos];
 						citrine_bowl->runestone_count = 1;
+						printf("taurus old_value: %i\n", citrine_bowl->stones[0].degree);
 						init_runestone(&citrine_bowl->stones[0]);
-						increment_citrine(&chalk_circle);
+						increment_citrine_ccw(&chalk_circle);
 						break;
 					}
 				case gemini:
@@ -351,6 +398,7 @@ int main(int argc, char **argv) {
 					{
 						basin_discarded_tuning_forks++;
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[(1 + chalk_circle.citrine_pos) % 5];
+						printf("cancer: regression=%i\n", citrine_bowl->stones[0].degree);
 						regress_runestone_n(&altar.east->stones[0], citrine_bowl->stones[0].degree);
 						break;
 					}
@@ -364,6 +412,7 @@ int main(int argc, char **argv) {
 						}
 						set_runestone(&scale_near_altar.sides[0].stones[new_stone], basin_discarded_tuning_forks);
 						balance_scale(&scale_near_altar);
+						printf("leo: new_stone=%i basin_discarded_tuning_forks=%i, new_stone_degree=%i\n", new_stone, basin_discarded_tuning_forks, scale_near_altar.sides[0].stones[new_stone].degree);
 						break;
 					}
 				case virgo:
@@ -374,7 +423,7 @@ int main(int argc, char **argv) {
 						basin_discarded_tuning_forks = 0;
 						break;
 					}
-				case heavens:
+				case heavens: // ABSENT!!!
 					{
 						int from_side;
 						if (scale_near_altar.sides[0].runestone_count == scale_near_altar.sides[1].runestone_count) {
@@ -399,7 +448,7 @@ int main(int argc, char **argv) {
 						int from_side = 0;
 						if (scale_near_altar.sides[0].runestone_count == 0) {
 							from_side = 1;
-						} else if (scale_near_altar.sides[0].runestone_count == 0) {
+						} else if (scale_near_altar.sides[1].runestone_count == 0) {
 							from_side = 0;
 						} else if (scale_near_altar.sides[0].runestone_count > scale_near_altar.sides[1].runestone_count) {
 							from_side = 1;
@@ -407,8 +456,10 @@ int main(int argc, char **argv) {
 							from_side = 0;
 						}
 						int old_idx = --scale_near_altar.sides[from_side].runestone_count;
+						printf("libra from_side=%i old_idx=%i old_value=%i\n", from_side, old_idx, scale_near_altar.sides[from_side].stones[old_idx]);
 						altar.west->runestone_count = 1;
 						move_runestone(&scale_near_altar.sides[from_side].stones[old_idx], &altar.west->stones[0]);
+						balance_scale(&scale_near_altar);
 						break;
 					}
 				case scorpio:
@@ -427,35 +478,23 @@ int main(int argc, char **argv) {
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[chalk_circle.citrine_pos];
 						citrine_bowl->runestone_count = 1;
 						set_runestone(&citrine_bowl->stones[0], altar.west->stones[0].degree);
-						// CCW rotation
-						increment_citrine(&chalk_circle);
-						increment_citrine(&chalk_circle);
-						increment_citrine(&chalk_circle);
-						increment_citrine(&chalk_circle);
+						increment_citrine_ccw(&chalk_circle);
 						break;
 					}
 				case capricorn:
 					{
 						int bag_degree = bag_on_second_smallest_tree.stones[0].degree;
-						int new_degree;
-						for(int j=0; j<7; j++) {
-							new_degree *= 3;
-							new_degree += bag_degree % 3;
-							bag_degree /= 3;
-						}
+						int new_degree = invert(bag_degree);
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[chalk_circle.citrine_pos];
 						citrine_bowl->runestone_count = 1;
 						set_runestone(&citrine_bowl->stones[0], new_degree);
-						// CCW rotation
-						increment_citrine(&chalk_circle);
-						increment_citrine(&chalk_circle);
-						increment_citrine(&chalk_circle);
-						increment_citrine(&chalk_circle);
+						increment_citrine_ccw(&chalk_circle);
 						break;
 					}
 				case aquarius:
 					{
-						increment_citrine(&chalk_circle);
+						// CW 1
+						increment_citrine_cw(&chalk_circle);
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[chalk_circle.citrine_pos];
 						if (citrine_bowl->runestone_count > 1) {
 							printf("Violation during aquarius\n"); return 1;
@@ -463,12 +502,12 @@ int main(int argc, char **argv) {
 						citrine_bowl->runestone_count = 1;
 						bag_on_second_smallest_tree.runestone_count = 1;
 						move_runestone(&citrine_bowl->stones[0], &bag_on_second_smallest_tree.stones[0]);
-						set_runestone(&citrine_bowl->stones[0], 0);
 						break;
 					}
 				case pisces:
 					{
-						increment_citrine(&chalk_circle);
+						// CW one
+						increment_citrine_cw(&chalk_circle);
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[chalk_circle.citrine_pos];
 						if (citrine_bowl->runestone_count > 1) {
 							printf("Violation during pisces\n"); return 1;
@@ -486,18 +525,14 @@ int main(int argc, char **argv) {
 				case earth:
 					{
 						int bag_degree = bag_on_second_smallest_tree.stones[0].degree;
-						int new_degree;
-						for(int j=0; j<7; j++) {
-							new_degree *= 3;
-							new_degree += bag_degree % 3;
-							bag_degree /= 3;
-						}
+						int new_degree = invert(bag_degree);
+						printf("earth: bag_degree=%i new_degree=%i old_count=%i\n", bag_degree, new_degree, scale_near_altar.sides[1].runestone_count);
 						int new_stone = scale_near_altar.sides[1].runestone_count++;
 						if (new_stone > RUNESTONE_MAX) {
 							printf("Runestones exhausted on scale\n");
 							return 1;
 						}
-						set_runestone(&scale_near_altar.sides[0].stones[new_stone], new_degree);
+						set_runestone(&scale_near_altar.sides[1].stones[new_stone], new_degree);
 						balance_scale(&scale_near_altar);
 						break;
 					}
@@ -520,6 +555,7 @@ int main(int argc, char **argv) {
 			break;
 		}
 	}
-	printf("Done.\n");
+	Bowl *citrine_bowl = &chalk_circle.bowl_at_point[(chalk_circle.citrine_pos + 1) % 5];
+	printf("Done. %i\n", degree(&citrine_bowl->stones[0]));
 	fflush(stdout);
 }
