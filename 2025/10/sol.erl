@@ -9,8 +9,8 @@ solve(Filename) ->
 	spawn(fun () -> timer:sleep(1000), io:format("~p~n", [erlang:process_info(Self, current_stacktrace)]) end),
 	{ok, Raw} = file:read_file(Filename),
 	Parsed = parse(Raw),
-	io:format("~p~n", [solve_part1(Parsed)]),
-	io:format("~p~n", [solve_part2(Parsed)]),
+	io:format("~p~n", [timer:tc(?MODULE, solve_part1, [Parsed])]),
+	io:format("~p~n", [timer:tc(?MODULE, solve_part2, [Parsed])]),
 	init:stop().
 
 solve_part1(Inputs) ->
@@ -44,7 +44,7 @@ all_off(Indicators) -> not lists:any(fun (X) -> X end, tuple_to_list(Indicators)
 
 
 solve_part2(Inputs) ->
-	lists:sum(lists:map(fun solve_part2_input/1, Inputs)).
+	lists:map(fun solve_part2_input/1, Inputs).
 
 -record(state, {
 	  best = undefined
@@ -67,22 +67,36 @@ solve_part2_input({_Indicators, Wirings, Joltage}) ->
 	%solve_part2_idx(1, Wirings, Joltage, State).
 	Matrix = make_matrix(Wirings, Joltage),
 	%Reduced = lists:reverse(lists:sort(row_reduce(1, Matrix, length(Wirings)))),
-	Reduced = row_reduce(1, Matrix, length(Wirings)),
+	Reduced = row_reduce(1, Matrix, length(Wirings) + 1),
 	WithNoZeros = lists:filter(fun (L) -> lists:any(fun (X) -> X /= 0 end, L) end, Reduced),
 	io:format("Reduced: ~p~n", [WithNoZeros]),
 	FirstNonZeros = lists:map(fun (L) -> {Start, _Rest} = lists:splitwith(fun (X) -> X==0 end, L), length(Start) + 1 end, WithNoZeros),
 	io:format("Non-Free Vars: ~p~n", [lists:sort(FirstNonZeros)]),
-	FreeVars = lists:seq(1, length(Wirings)) -- FirstNonZeros,
+	FreeVars = lists:seq(1, length(Wirings) + 1) -- FirstNonZeros,
 	io:format("Free Vars: ~w~n", [FreeVars]),
 	BiggestJoltage = lists:max(tuple_to_list(Joltage)),
-	{Ans, Best} = check(FreeVars, BiggestJoltage, [], WithNoZeros, BiggestJoltage * 1000, none),
-	io:format("Best sum: ~p with ~p~n", [Ans, Best]),
+	{Ans, _} = lists:foldl(
+	  fun (_, {Acc, ThisMatrix}) ->
+	    {Ans, Best} = check(FreeVars, 1, [], ThisMatrix, BiggestJoltage * 1000, none),
+	    AsCols = transpose(ThisMatrix, lists:duplicate(length(hd(ThisMatrix)), [])),
+	    {First, [Last]} = lists:split(length(Wirings) + 1, AsCols),
+	    NewLast = [N div 2 || N <- Last],
+	    NewMatrix = transpose(First ++ [NewLast], lists:duplicate(length(Last), [])),
+	    {[Ans|Acc], NewMatrix} 
+	  end,
+	  {[], WithNoZeros},
+	  lists:seq(1, 8)
+	 ),
+	io:format("Best sum: ~p~n", [Ans]),
 	Ans.
+	%FreeVars.
+
+
 
 check([], _, CandidateVals, Matrix, Best, BestPushes) ->
    	Vars = lists:foldl(
 	  fun ({N, Val}, Acc) -> setelement(N, Acc, Val) end,
-	  erlang:make_tuple(length(hd(Matrix)), none),
+	  erlang:make_tuple(length(hd(Matrix)), 0),
 	  CandidateVals
 	),
 	VarsWithConst = setelement(length(hd(Matrix)), Vars, -1),
@@ -90,19 +104,19 @@ check([], _, CandidateVals, Matrix, Best, BestPushes) ->
 	lists:foldl(
 	  fun (Row, {PushCounts, Valid}) ->
 			  % Acc is tuple of vals
-			  %io:format("Row: ~p~n", [Row]),
+			  io:format("Row: ~p~n", [Row]),
 			  {Zeros, [Mul|Rest]} = lists:splitwith(fun (X) -> X==0 end, Row),
 			  RowWithoutCol = Zeros ++ [0|Rest],
-			  %io:format("RowWithoutCol: ~p~n", [RowWithoutCol]),
-			  %io:format("PushCounts: ~p~n", [PushCounts]),
-			  Sum = lists:sum([ case X /= 0 of true -> X * Y; false -> 0 end || {X, Y} <- lists:zip(RowWithoutCol, tuple_to_list(PushCounts))]),
+			  io:format("RowWithoutCol: ~p~n", [RowWithoutCol]),
+			  io:format("PushCounts: ~p~n", [PushCounts]),
+			  Sum = lists:sum([ case X /= 0 of true -> X * Y; false -> 0 end || {X, Y} <- lists:zip(RowWithoutCol, tuple_to_list(PushCounts))]) rem 2,
 			  true = Mul > 0,
-			  %io:format("Sum: ~p~n", [Sum]),
+			  io:format("Sum: ~p~n", [Sum]),
 			  NewValid = Valid andalso Sum rem Mul == 0 andalso Sum =< 0,
-			  %io:format("NewValid: ~p~n", [NewValid]),
-			  %io:format("Mul: ~p~n", [Mul]),
-			  NewRow = setelement(length(Zeros) + 1, PushCounts, -Sum div Mul),
-			  %io:format("NewRow: ~p~n", [NewRow]),
+			  io:format("NewValid: ~p~n", [NewValid]),
+			  io:format("Mul: ~p~n", [Mul]),
+			  NewRow = setelement(length(Zeros) + 1, PushCounts, abs((-Sum div Mul) rem 2)),
+			  io:format("NewRow: ~p~n", [NewRow]),
 			  {NewRow, NewValid}
 	  end,
 	  {VarsWithConst, true},
@@ -145,29 +159,41 @@ solve_part2_idx(Idx, Wirings, _Joltage, _State = #state{}) ->
 	0.
 
 make_matrix(Wirings, Joltage) ->
+	% 1 1 ... 1   -1   0
 	% Wiring1      0   Jo
 	% Wiring2      0   lt
 	% Wiring3      0   ag
 	% Wiring4      0   e
 	% ...              ...
-	% -1 -1 ... -1 Sum ???
-	%BaseCol = setelement(tuple_size(Joltage) + 1, erlang:make_tuple(tuple_size(Joltage) + 1, 0), 1),
+	%%BaseCol = setelement(1,erlang:make_tuple(tuple_size(Joltage) + 1, 0), 1),
 	BaseCol = erlang:make_tuple(tuple_size(Joltage), 0),
 	io:format("~p~n", [BaseCol]),
-	WiresPlusZero = [ expand_wiring(Wiring, BaseCol) || Wiring <- Wirings ],
+	WiresPlusZero = [ [-1] ++ expand_wiring(Wiring, BaseCol) || Wiring <- Wirings ],
+	%WiresPlusZero = [ expand_wiring(Wiring, BaseCol) || Wiring <- Wirings ],
 	io:format("~p~n", [WiresPlusZero]),
-	%SumCol = lists:duplicate(tuple_size(Joltage), 0) ++ [-1],
-	%JoltageCol = tuple_to_list(Joltage) ++ [0],
-	JoltageCol = tuple_to_list(Joltage),
-	%MainCols = WiresPlusZero ++ [SumCol, JoltageCol],
-	MainCols = WiresPlusZero ++ [JoltageCol],
-	io:format("~p~n", [MainCols]),
-	%InitAcc = lists:duplicate(tuple_size(Joltage) + 1, []),
-	InitAcc = lists:duplicate(tuple_size(Joltage), []),
+	SumCol = [1] ++ lists:duplicate(tuple_size(Joltage), 0),
+	%SumCol = lists:duplicate(tuple_size(Joltage) + 1, 0),
+	JoltageCol = [0] ++ tuple_to_list(Joltage),
+	%JoltageCol = tuple_to_list(Joltage),
+	MainCols = [SumCol] ++ WiresPlusZero ++ [JoltageCol],
+	%MainCols = WiresPlusZero ++ [JoltageCol],
+	io:format("MainCols: ~p~n", [MainCols]),
+	InitAcc = lists:duplicate(tuple_size(Joltage) + 1, []),
+	%InitAcc = lists:duplicate(tuple_size(Joltage), []),
 	MainRows = transpose(MainCols, InitAcc),
 	io:format("~p~n", [MainRows]),
 	MainRows.
 
+
+% sum = 1 0 1 0
+% mod 2: A ... 2-a 1   so a = 0, A=1
+% mod 4: 1+2B ... 4-2b 3 so b = 1, B=0    1+2B +4-2b=3, so -2b=3-4-1-2B, so 2b=2+2B
+% mod 8: C ... 6-4c 7  so c = 0
+% mod 16: D ... 14-8d 7 so d = 1
+
+% sum = 1 1 0 0
+% mod 2: 1 ... a 0   so a = 0
+% mod 4: 1 ... 2b 2  so b 
 
 % 0,0,0,0,1,1,3
 % 0,1,0,0,0,1,5
