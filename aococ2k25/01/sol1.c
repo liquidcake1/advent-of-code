@@ -303,14 +303,16 @@ int main(int argc, char **argv) {
 				}
 				acolytes[acolyte_count++] = make_acolyte(sigil);
 				printf("Read zodiac %s\n", sigil_names[acolytes[acolyte_count-1].sigil]);
-			} else if (i == '^') {
-				acolytes[acolyte_count++] = make_acolyte(heavens);
-				printf("Read heavens\n");
 			} else {
 				printf("Invalid symbol 0xe2 %x\n", i); return 1;
 			}
+		} else if (i == '^') {
+			acolytes[acolyte_count++] = make_acolyte(heavens);
+			printf("Read heavens\n");
 		} else if (i == '\n') {
 			break;
+		} else {
+			printf("Invalid symbol %x\n", i); return 1;
 		}
 	}
 
