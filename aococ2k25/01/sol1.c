@@ -376,7 +376,7 @@ int main(int argc, char **argv) {
 						printf("aries: deg=%i acolyte_runestone=%i\n", deg, acolyte->runestone.degree);
 						Bowl *citrine_bowl = &chalk_circle.bowl_at_point[chalk_circle.citrine_pos];
 						citrine_bowl->runestone_count = 1;
-						move_runestone(&acolyte->runestone, &citrine_bowl->stones[0]);
+						set_runestone(&citrine_bowl->stones[0], acolyte->runestone.degree);
 						increment_citrine_ccw(&chalk_circle);
 						break;
 					}
