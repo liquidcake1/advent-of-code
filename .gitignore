@@ -1,8 +1,5 @@
 .*.swp
-input
-input.txt
-sample
-sample.txt
+input*
 sample*
 *.o
 a.out
