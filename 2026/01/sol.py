@@ -1,0 +1,1 @@
+import collections,functools; x=sorted(collections.Counter(open("input").read().split("\n")[:-1]).items(), key=lambda x:x[1]);[functools.reduce((lambda x,y:x*y), [int(y[0]) for y in ys], 1) for ys in [x[:3], x[-3:]]]
