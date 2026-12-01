@@ -2,17 +2,15 @@
 # * sort, by apply regexp until stable (or 63 times??)
 SORT_RES=()
 for i in {0..8}; do
-	SORT_RES+=("\<\\(\\([^:]*\\)[$((i+1))-9][^:]*\\):\\(\\2[0-$i][^:]*\\):")
-done
+	echo "s/\<\\(\\([^:]*\\)[$((i+1))-9][^:]*\\):\\(\\2[0-$i][^:]*\\):/\\3:\\1:/g"
+done >> tmp.sed
 echo "${SORT_RES[@]}"
 (tr '\n' ':' < "$1"; echo ) > tmp
 count=0
 while true; do
 	count=$((count+1))
 	sha256sum tmp > tmp.sum
-	for SORT_RE in "${SORT_RES[@]}"; do
-		sed -i "s/$SORT_RE/\\3:\\1:/g" tmp
-	done
+	sed -i -f tmp.sed tmp
 	if sha256sum --check tmp.sum --status; then
 		break
 	fi
