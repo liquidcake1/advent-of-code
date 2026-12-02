@@ -21,13 +21,19 @@ wrap:	rmem r7 r1      # If r1 points to 0, reset
 skip:	ret
 
 output:	set r1 10
+	push 1000
 outloop:mod r2 r0 10
 	add r2 r2 48
-	out r2
+	push r2
 	call <div>
 	jf r0 <outend>
 	jmp <outloop>
-outend: out 10
+outend: pop r2
+	eq r1 r2 1000
+	jt r1 <outendend>
+	out r2
+	jmp <outend>
+outendend:out 10
 	ret
 	
 end:	set r0 r4
