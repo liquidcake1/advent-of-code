@@ -1,0 +1,137 @@
+	set r1 <order>
+	add r1 r1 1
+	set r4 0
+
+loop:	in r0
+	eq r3 r0 10
+	jt r3 <end>
+	call <inc_count>
+
+inner:	rmem r2 r1
+	add r1 r1 1
+	add r4 r4 1
+	call <wrap>
+	eq r3 r0 r2     # If r0 == [r1](r2), then we matched; goto loop
+	jt r3 <loop>
+	jmp <inner>     # 
+
+wrap:	rmem r7 r1      # If r1 points to 0, reset
+	jt r7 <skip>
+	set r1 <order>
+skip:	ret
+
+output:	set r1 10
+outloop:mod r2 r0 10
+	add r2 r2 48
+	out r2
+	call <div>
+	jf r0 <outend>
+	jmp <outloop>
+outend: out 10
+	ret
+	
+end:	set r0 r4
+	call <output>
+
+	rmem r0 <count>
+	wmem <aftercount> r0
+	set r0 0  # accumulator
+	set r1 <aftercount>
+cntnext:set r3 6 # Amount to add for next step
+cntloop:rmem r2 r1
+	jt r2 <cntpres>
+	add r3 r3 32767
+	add r1 r1 32767
+	eq r5 r1 <count>
+	jt r5 <endendend>
+	jmp <cntloop>
+
+cntpres:add r0 r0 r3
+	add r2 r2 32767
+	mult r2 r2 6
+	add r0 r0 r2
+	add r1 r1 32767
+	eq r5 r1 <count>
+	jt r5 <endendend>
+	set r3 5
+	jmp <cntloop>
+
+endendend:	noop
+	call <output>
+	halt
+
+div:	push r2
+	push r3
+	push r4
+	push r5
+	push r6
+	push r7
+
+	set r3 0
+
+# Repeatedly:
+# Double r2
+# if r2 * r1 > r0, add prev r2 to r3, sub prev r2 * r1 from r0
+# if r0 < r1, return r3
+divreset:	gt r6 r1 r0
+	jt r6 <divret>
+	set r4 0
+	set r2 1
+divloop:	mult r5 r2 r1
+	gt r6 r0 r5
+	jt r6 <divdouble>
+	eq r6 r0 r5
+	jt r6 <divdouble>
+	# too big, subtract
+	add r3 r3 r4
+	mult r4 r4 r1
+	not r4 r4
+	add r4 r4 1
+	add r0 r0 r4
+	jmp <divreset>
+
+divdouble:	set r4 r2
+	mult r2 r2 2
+	jmp <divloop>
+		
+divret:	set r0 r3
+	pop r7
+	pop r6
+	pop r5
+	pop r4
+	pop r3
+	pop r2
+	ret
+
+inc_count:  push r4
+	push r1
+	set r1 0
+
+cloop:	add r2 r1 <order>
+	rmem r3 r2
+	eq r3 r3 r0
+	jt r3 <cfound>
+	add r1 r1 1
+	jmp <cloop>
+
+cfound:	add r3 r1 <count>
+	rmem r2 r3
+	add r2 r2 1
+	wmem r3 r2
+	pop r1
+	pop r4
+	ret
+
+order:	114,111,121,103,98,118,0
+
+count:	0,0,0,0,0,0
+aftercount: 0
+
+# roygbv
+# rrrr vvvv bbbb gggg yyyy oooo
+# if last is r, next is v, we need:
+#  one copy of 5
+#  n-1 copies of 6
+# if last is r, next is b, we need:
+#  one copy of 4
+#  n-1 copies of 6

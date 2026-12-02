@@ -33,10 +33,12 @@ sed '
     s/\<out\>/19,/g
     s/\<in\>/20,/g
     s/\<noop\>/21,/g
+    s/<[^>]*>/&,/g
     ' "$1" | tr ',' '\n' | tr -d ' \t' | grep . | (cat; echo -n 0) > tmp
 <tmp tail +2 | grep -n . | grep -o '^[0-9]*:.*:' | tr : ' ' > labels
 while read n label; do
 	sed -i "s/<$label>/$n/" tmp
 done < labels
 <tmp sed 's/.*://' | python3 -c 'import struct, sys;
-for x in [x for y in sys.stdin for x in y.split(",")]: sys.stdout.buffer.write(struct.pack("<H", int(x)))'
+for x in sys.stdin:
+	sys.stdout.buffer.write(struct.pack("<H", int(x)))'
