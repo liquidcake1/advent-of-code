@@ -10,10 +10,12 @@ fn print_me(n : usize) {
     let mut s = String::new();
     s.push_u64(n as u64);
     println(s.deref());
+    unsafe {
+        @fflush(@stdout);
+    }
 }
 
 entrypoint fn main() -> c_int {
-    println("Hello");
     let fname = "../input";
     if let Ok(data) = std::fs::read_to_string(fname) {
         let mut width : usize = 0;
@@ -24,27 +26,42 @@ entrypoint fn main() -> c_int {
                 break;
             }
         }
-        print_me(width);
-        let mut count = 0;
+        let mut part1 = 0;
+        let mut part2 = 0;
         for row in 0..width - 1 {
             for col in 0..width - 1 {
                 if get_at(&data, width, row, col) == '#' {
-                    println("Found hash");
-                    print_me(row);
-                    print_me(col);
-                    let max = if row > col { row } else { col };
-                    for sqwidth in 1..width - max {
-                        print_me(sqwidth);
-                        if get_at(&data, width, row + sqwidth, col) == '#' &&
-                            get_at(&data, width, row, col + sqwidth) == '#' &&
-                            get_at(&data, width, row + sqwidth, col + sqwidth) == '#' {
-                            count += 1;
+                    let maxw = if row > col { row } else { col };
+                    for sqright in 1..width - maxw {
+                        let mut maxh = width;
+                        if maxh > col {
+                            maxh = col;
+                        }
+                        if row + maxh >= width {
+                            maxh = width - row - 1;
+                        }
+                        if row + sqright + maxh >= width {
+                            maxh = width - row - sqright - 1;
+                        }
+                        if maxh > col + sqright {
+                            maxh = col + sqright;
+                        }
+                        for sqdown in 0..maxh + 1 {
+                            if get_at(&data, width, row + sqright, col - sqdown) == '#' &&
+                                get_at(&data, width, row + sqdown, col + sqright) == '#' &&
+                                get_at(&data, width, row + sqright + sqdown, col + sqright - sqdown) == '#' {
+                                if sqdown == 0 {
+                                    part1 += 1;
+                                }
+                                part2 += 1;
+                            }
                         }
                     }
                 }
             }
         }
-        print_me(count);
+        print_me(part1);
+        print_me(part2);
     }
     0
 }
