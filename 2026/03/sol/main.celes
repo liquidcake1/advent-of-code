@@ -1,0 +1,50 @@
+fn get_char(s : &String, idx : usize) -> char {
+    char::from_u32(*s.deref().as_bytes().idx(idx).unwrap_or_panic() as u32).unwrap_or_panic()
+}
+
+fn get_at(s : &String, width : usize, row : usize, col : usize) -> char {
+    get_char(s, row * (width + 1) + col)
+}
+
+fn print_me(n : usize) {
+    let mut s = String::new();
+    s.push_u64(n as u64);
+    println(s.deref());
+}
+
+entrypoint fn main() -> c_int {
+    println("Hello");
+    let fname = "../input";
+    if let Ok(data) = std::fs::read_to_string(fname) {
+        let mut width : usize = 0;
+        for offset in 0..data.len() {
+            let a = get_char(&data, offset);
+            if a == '\n' {
+                width = offset;
+                break;
+            }
+        }
+        print_me(width);
+        let mut count = 0;
+        for row in 0..width - 1 {
+            for col in 0..width - 1 {
+                if get_at(&data, width, row, col) == '#' {
+                    println("Found hash");
+                    print_me(row);
+                    print_me(col);
+                    let max = if row > col { row } else { col };
+                    for sqwidth in 1..width - max {
+                        print_me(sqwidth);
+                        if get_at(&data, width, row + sqwidth, col) == '#' &&
+                            get_at(&data, width, row, col + sqwidth) == '#' &&
+                            get_at(&data, width, row + sqwidth, col + sqwidth) == '#' {
+                            count += 1;
+                        }
+                    }
+                }
+            }
+        }
+        print_me(count);
+    }
+    0
+}
