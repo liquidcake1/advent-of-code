@@ -76,18 +76,21 @@ let mut poss = OrdSet.new();
 let limit :: UInt32 = 3;
 
 let mut q :: Queue.t[Pair_] = Queue.new();
-let mut total = 0;
+let mut part1 = 0;
+let mut part2 = 0;
 Queue.push(&mut q, :Pair({init, 0}));
 loop (
   if Queue.length(&q) == 0 then break;
   let :Pair({x, l}) = Queue.pop(&mut q);
-  if not OrdSet.contains(&poss, &x) and l <= limit then (
+  if not OrdSet.contains(&poss, &x) and x < 10000 then (
     OrdSet.add(&mut poss, x);
-    total += x;
+    if l <= limit then (part1 += x);
+    part2 += x;
     for &button in ArrayList.iter(&buttons) do (
       Queue.push(&mut q, :Pair({press_button(x, button), l + 1}));
     )
   )
 );
 
-dbg.print(total);
+dbg.print(part1);
+dbg.print(part2);
