@@ -9,6 +9,7 @@ insert into parsed select dest, source from parsed where not exists (select 1 fr
 create index on parsed(source);
 drop table if exists coords;
 create table coords (name int not null, x int not null, y int not null);
+
 -- Postgres WITH RECURSIVE cannot either subquery or outer join the recursive part, which means
 -- it can only terminate on finding a full-graph loop, which is horrendously inefficient.
 
@@ -20,8 +21,6 @@ declare
 	sider int;
 	sided int;
 	temp_side int;
-	x_diff int;
-	y_diff int;
 begin
 	i := 0;
 	-- Pick a corner.
