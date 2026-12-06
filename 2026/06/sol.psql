@@ -1,31 +1,106 @@
 drop table if exists input;
 create table input (line text not null);
-truncate table input;
 \copy input from %INPUT% delimiter ':';
 drop table if exists parsed;
 create table parsed (source int not null, dest int not null);
 insert into parsed
   select substring(line from '^(.*)(?=-)')::int as source, unnest(regexp_matches(line, '(?<=[,-])([0-9]+)', 'g'))::int dest from input;
 insert into parsed select dest, source from parsed where not exists (select 1 from parsed p where p.source = parsed.dest and p.dest = parsed.source);
-drop table if exists shells;
-create table shells (name int not null, shell_nr int not null);
+create index on parsed(source);
+drop table if exists coords;
+create table coords (name int not null, x int not null, y int not null);
 -- Postgres WITH RECURSIVE cannot either subquery or outer join the recursive part, which means
 -- it can only terminate on finding a full-graph loop, which is horrendously inefficient.
-drop function if exists a;
-create function a() returns table (a int) as $$
+
+drop function if exists label;
+create function label() returns table (a int) as $$
 declare
 	i int;
+	corner int;
+	sider int;
+	sided int;
+	temp_side int;
+	x_diff int;
+	y_diff int;
 begin
-	i := (sqrt((select count(distinct source) from parsed)) + 1) / 2::int;
-	insert into shells select source name, i from parsed group by 1 having count(*) < 4;
+	i := 0;
+	-- Pick a corner.
+	corner := (select min(source) from (select source from parsed group by 1 having count(*) < 3));
+	-- Pick a adjacent side node as "right".
+	sider := (select min(dest) from parsed where source = corner);
 	loop
-		insert into shells
-			select distinct dest name, shell_nr - 1 from shells outr join parsed on outr.shell_nr = i and parsed.source = outr.name
-				where not exists (select 1 from shells where shells.name = parsed.dest);
-		i := i - 1;
-		EXIT WHEN i = 0;
+		insert into coords values (corner, i, i);
+		exit when sider is null; -- Bottom right corner does not get a label!!
+
+		create temporary table shell as (select source name, count(*) valency from parsed group by 1 having count(*) < 4);
+		with recursive x as
+			(
+				select sider name, i + 1 x, i y
+			union all
+				select parsed.dest, x.x + 1, x.y from x join shell using (name) join parsed on parsed.source = x.name join shell s2 on s2.name = parsed.dest where shell.valency = 3 and parsed.dest <> corner
+			) CYCLE name SET is_cycle USING path
+		insert into coords select name, min(x.x), min(x.y) from x where x.name <> corner group by name;
+
+		-- Label other side.
+		sided := (select dest from parsed where source = corner and dest <> sider);
+		with recursive x as
+			(
+				select sided name, i x, i + 1 y
+			union all
+				select parsed.dest, x.x, x.y + 1 from x join shell using (name) join parsed on parsed.source = x.name join shell s2 on s2.name = parsed.dest where shell.valency = 3 and parsed.dest <> corner
+			) CYCLE name SET is_cycle USING path
+		insert into coords select name, min(x.x), min(x.y) from x where x.name <> corner group by name;
+
+		temp_side := (select name from coords where x = i + 2 and y = i);
+		corner := (select dest from parsed where source in (sider, sided) and dest <> corner group by 1 having count(*) = 2);
+		if temp_side is not null then
+			sider := (select dest from parsed where source in (temp_side, corner) and dest <> sider group by 1 having count(*) = 2);
+		else
+			sider := null;
+		end if;
+		delete from parsed where source in (select name from coords);
+		delete from parsed where dest in (select name from coords);
+		drop table shell;
+		i := i + 1;
 	end loop;
 end
 $$ language plpgsql;
-select a();
-select * from shells where shell_nr = 1;
+
+select label();
+select name as part1 from coords where x = y and x = (select (max(x) + 1) / 2::int from coords);
+
+drop function if exists transform;
+create function transform() returns table (a int) as $$
+declare
+	tmp int;
+	x_diff int;
+	y_diff int;
+begin
+	-- The light with ID 1 goes at coordinates 47,30. We use 0,0 for now
+	x_diff := (select -x from coords where name = 1);
+	y_diff := (select -y from coords where name = 1);
+	update coords set x = x + x_diff, y = y + y_diff;
+	x_diff := (select x from coords where name = 2);
+	y_diff := (select y from coords where name = 2);
+	-- Target should be 47 - 29 = 18, 30 - 59 = -29
+	if abs(x_diff) = 29 then
+		update coords set x = y, y = x;
+		tmp := x_diff;
+		x_diff := y_diff;
+		y_diff := tmp;
+	end if;
+	if abs(x_diff) <> 18 or abs(y_diff) <> 29 then
+		raise notice 'Ooops = % = %', x_diff, y_diff;
+	end if;
+	if x_diff > 0 then
+		update coords set x = -x;
+	end if;
+	if y_diff < 0 then
+		update coords set y = -y;
+	end if;
+	update coords set x = x + 47, y = y + 30;
+end
+$$ language plpgsql;
+
+select transform();
+select x::text || ',' || y::text as part2 from coords where name = 2026;
