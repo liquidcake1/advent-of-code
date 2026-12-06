@@ -1,0 +1,31 @@
+drop table if exists input;
+create table input (line text not null);
+truncate table input;
+\copy input from %INPUT% delimiter ':';
+drop table if exists parsed;
+create table parsed (source int not null, dest int not null);
+insert into parsed
+  select substring(line from '^(.*)(?=-)')::int as source, unnest(regexp_matches(line, '(?<=[,-])([0-9]+)', 'g'))::int dest from input;
+insert into parsed select dest, source from parsed where not exists (select 1 from parsed p where p.source = parsed.dest and p.dest = parsed.source);
+drop table if exists shells;
+create table shells (name int not null, shell_nr int not null);
+-- Postgres WITH RECURSIVE cannot either subquery or outer join the recursive part, which means
+-- it can only terminate on finding a full-graph loop, which is horrendously inefficient.
+drop function if exists a;
+create function a() returns table (a int) as $$
+declare
+	i int;
+begin
+	i := (sqrt((select count(distinct source) from parsed)) + 1) / 2::int;
+	insert into shells select source name, i from parsed group by 1 having count(*) < 4;
+	loop
+		insert into shells
+			select distinct dest name, shell_nr - 1 from shells outr join parsed on outr.shell_nr = i and parsed.source = outr.name
+				where not exists (select 1 from shells where shells.name = parsed.dest);
+		i := i - 1;
+		EXIT WHEN i = 0;
+	end loop;
+end
+$$ language plpgsql;
+select a();
+select * from shells where shell_nr = 1;
