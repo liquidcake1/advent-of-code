@@ -21,7 +21,7 @@ struct hash_table {
 	size_t size;
 };
 
-void hash_add(struct hash_table *table, LOCS val);
+int hash_add(struct hash_table *table, LOCS val);
 int hash_contains(struct hash_table *table, LOCS val);
 struct hash_table *hash_new();
 size_t hash(struct hash_table* t, LOCS val);
@@ -193,7 +193,7 @@ long long unsigned int robot_search(size_t *robot_list, size_t robot_count, char
 					return minlength + 1;
 				}
 				LOCS new = make_locs(robot_list_new, robot_count, block_size);
-				if (!hash_contains(t, new)) {
+				if (hash_add(t, new)) {
 					if (qend - qpos == qsize) {
 						size_t old_qsize = qsize;
 						qsize = old_qsize * 2;
@@ -211,7 +211,6 @@ long long unsigned int robot_search(size_t *robot_list, size_t robot_count, char
 						free(old_queue);
 					}
 					queue[qend++ % qsize] = new;
-					hash_add(t, new);
 					//printf("Hash is %lu\n", hash(t, new));
 				}
 			}
@@ -280,15 +279,18 @@ size_t hash_insert_pos(struct hash_table *table, LOCS val) {
 	return h;
 }
 
-void hash_add(struct hash_table *table, LOCS val) {
+int hash_add(struct hash_table *table, LOCS val) {
 	size_t h = hash_insert_pos(table, val);
+	int ret = 0;
 	if (table->entries[h] != val) {
 		table->entries[h] = val;
 		table->len++;
+		ret = 1;
 	}
 	if (table->len * 3 > table->size) {
 		hash_realloc(table);
 	}
+	return ret;
 }
 
 int hash_contains(struct hash_table *table, LOCS val) {

@@ -1,3 +1,3 @@
 #!/bin/bash
 
-gcc -g -Werror -Wpedantic -Wall "$1" -o sol && ./sol "$2"
+gcc -g -O3 -Werror -Wpedantic -Wall "$1" -o sol && ./sol "$2"
