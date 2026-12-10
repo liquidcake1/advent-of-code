@@ -3,12 +3,28 @@
 #include <stdlib.h>
 #include <malloc.h>
 
-long long unsigned int solve_part1(char *input, size_t line_length, size_t line_count);
-long long unsigned int robot_search(size_t robot_pos, char *input, size_t line_length, size_t line_count);
-struct hash_table;
-void hash_add(struct hash_table *table, size_t val);
-int hash_contains(struct hash_table *table, size_t val);
+// TODO this is super slow for part 2.
+// Idea: Only pick directions which make at least one robot strictly closer to the goal.
+
+#define LOCS __uint128_t
+
+struct answers {
+	long long unsigned int part1;
+	long long unsigned int part2;
+};
+
+struct answers solve(char *input, size_t line_length, size_t line_count);
+long long unsigned int robot_search(size_t *robot_list, size_t robot_count, char *input, size_t line_length, size_t line_count);
+struct hash_table {
+	LOCS *entries;
+	size_t len;
+	size_t size;
+};
+
+void hash_add(struct hash_table *table, LOCS val);
+int hash_contains(struct hash_table *table, LOCS val);
 struct hash_table *hash_new();
+size_t hash(struct hash_table* t, LOCS val);
 void hash_destroy(struct hash_table *);
 
 int main(int argc, char **argv){
@@ -29,9 +45,12 @@ int main(int argc, char **argv){
 	char *input = malloc(input_size);
 	size_t line_count = 0;
 	long long unsigned int part1 = 1;
+	long long unsigned int part2 = 1;
 	while((bytes_read = getline(&line, &bufsize, f))) {
 		if (bytes_read <= 1) {
-			part1 *= solve_part1(input, line_length, line_count);
+			struct answers a = solve(input, line_length, line_count);
+			part1 *= a.part1;
+			part2 *= a.part2;
 			line_length = 0;
 			line_count = 0;
 			if (bytes_read == -1) {
@@ -57,9 +76,11 @@ int main(int argc, char **argv){
 		fflush(stdout);
 	}
 	printf("Part 1: %llu\n", part1);
+	printf("Part 2: %llu\n", part2);
+	fflush(stdout);
 }
 
-long long unsigned int solve_part1(char *input, size_t line_length, size_t line_count) {
+struct answers solve(char *input, size_t line_length, size_t line_count) {
 	char *input_copy = malloc(line_length * line_count);
 	memcpy(input_copy, input, line_length * line_count);
 	if (input_copy == NULL) {
@@ -67,56 +88,138 @@ long long unsigned int solve_part1(char *input, size_t line_length, size_t line_
 		exit(1);
 	}
 	size_t robot_pos = 0;
-	long long unsigned int ans = 0;
+	long long unsigned int part1 = 0;
+	long long unsigned int part2 = 0;
+	size_t *robot_list = malloc(line_length * line_count * sizeof(size_t));
+	if (robot_list == NULL) {
+		fprintf(stderr, "Allocation failure!\n");
+		exit(1);
+	}
+	size_t robot_count = 0;
 	while(input[robot_pos] != '\0') {
 		if (input[robot_pos] == '@') {
-			ans += robot_search(robot_pos, input_copy, line_length, line_count);
+			robot_list[robot_count++] = robot_pos;
+			input_copy[robot_pos] = '.';
 		}
 		robot_pos++;
 	}
+	for(size_t i=0; i<robot_count; i++) {
+		part1 += robot_search(&robot_list[i], 1, input_copy, line_length, line_count);
+	}
+	part2 = robot_search(robot_list, robot_count, input_copy, line_length, line_count);
 	free(input_copy);
-	return ans;
+	struct answers ret = {part1, part2};
+	return ret;
 }
 
-long long unsigned int robot_search(size_t robot_pos, char *input, size_t line_length, size_t line_count) {
-	size_t *queue = malloc(line_length * line_count * sizeof(size_t));
-	size_t minlength = 0;    // answer
+LOCS make_locs(size_t *robot_list, size_t robot_count, size_t block_size) {
+	LOCS robots_pos = 0;
+	LOCS MAX = -1;
+	for(size_t i=0; i<robot_count; i++) {
+		if (MAX / block_size < robots_pos) {
+			fprintf(stderr, "OVERFLOW LOL\n");
+			exit(1);
+		}
+		robots_pos *= block_size;
+		robots_pos += robot_list[i];
+	}
+	return robots_pos;
+}
+
+long long unsigned int robot_search(size_t *robot_list, size_t robot_count, char *input, size_t line_length, size_t line_count) {
+	const size_t block_size = line_length * line_count;
+	size_t qsize = line_length * line_count;
+	LOCS *queue = malloc(qsize * sizeof(LOCS));
+	long long unsigned int minlength = 0;    // answer
 	size_t next_length = 1;  // after this many, minlength increases
 	size_t qend = 1;
 	size_t qpos = 0;
-	queue[0] = robot_pos;
+	LOCS robots_pos = 0;
+	queue[0] = make_locs(robot_list, robot_count, block_size);
 	if (queue == NULL) {
 		fprintf(stderr, "Allocation failed.\n");
 		exit(1);
 	}
 	struct hash_table *t = hash_new();
+	hash_add(t, queue[0]);
 	while(qpos < qend) {
-		robot_pos = queue[qpos++];
-		hash_add(t, robot_pos);
+		robots_pos = queue[qpos++ % qsize];
 		if (qpos > next_length) {
 			minlength++;
 			next_length = qend;
 		}
-		printf("%lu\n%s\n", minlength, input);
+		char olds[robot_count];
+		LOCS robots_pos_it = robots_pos;
+		for(int r=0; r<robot_count; r++) {
+			size_t robot_pos = robots_pos_it % block_size;
+			olds[r] = input[robot_pos];
+			input[robot_pos] = '@';
+			robots_pos_it /= block_size;
+		}
+		//printf("%llu\n%s\n", minlength, input);
+		robots_pos_it = robots_pos;
+		for(int r=0; r<robot_count; r++) {
+			size_t robot_pos = robots_pos_it % block_size;
+			input[robot_pos] = olds[r];
+			robots_pos_it /= block_size;
+		}
 		// look at 4 cells around robot.
 		// Explore into any dot.
 		for(int mul = 1; mul < line_length + 1; mul += line_length - 1) {
 			for(int i = -1; i < 2; i += 2) {
-				size_t new = robot_pos + mul * i;
-				if (input[new] == '.' && !hash_contains(t, new)) {
-					queue[qend++] = new;
-				} else if (input[new] == 'S') {
+				unsigned int s = 0;
+				size_t robot_list_new[robot_count];
+				LOCS robots_pos_it = robots_pos;
+				for(ssize_t r=robot_count-1; r>=0; r--) {
+					size_t robot_pos = robots_pos_it % block_size;
+					size_t new = robot_pos + mul * i;
+					if (input[new] == '#') {
+						new = robot_pos;
+					}
+					if (input[new] == 'S') {
+						s++;
+					}
+					robot_list_new[r] = new;
+					robots_pos_it /= block_size;
+					//size_t row = new / line_length;
+					//size_t col = new % line_length;
+					//printf("Robot %lu moves to %lu,%lu\n", r, row, col);
+				}
+				if (s == robot_count) {
+					free(queue);
+					hash_destroy(t);
+					printf("Done! Min length is %llu\n", minlength + 1);
+					fflush(stdout);
 					return minlength + 1;
 				}
-				/*
-				size_t row = new / line_length;
-				size_t col = new % line_length;
-				printf("row=%i, col=%i\n", row, col);
-				*/
+				LOCS new = make_locs(robot_list_new, robot_count, block_size);
+				if (!hash_contains(t, new)) {
+					if (qend - qpos == qsize) {
+						size_t old_qsize = qsize;
+						qsize = old_qsize * 2;
+						LOCS *old_queue = queue;
+						queue = malloc(qsize * sizeof(LOCS));
+						if (queue == NULL) {
+							fprintf(stderr, "Allocation failed!\n");
+							exit(1);
+						}
+						for(size_t o = qpos; o < qend; o++) {
+							queue[o % qsize] = old_queue[o % old_qsize];
+						}
+						printf("Queue grows to %lu; hash is size %lu\n", qsize, t->len);
+						fflush(stdout);
+						free(old_queue);
+					}
+					queue[qend++ % qsize] = new;
+					hash_add(t, new);
+					//printf("Hash is %lu\n", hash(t, new));
+				}
 			}
 		}
 	}
 	fprintf(stderr, "NO EXIT\n");
+	free(queue);
+	hash_destroy(t);
 	exit(1);
 }
 
@@ -124,14 +227,8 @@ long long unsigned int robot_search(size_t robot_pos, char *input, size_t line_l
 /// HASH
 ///
 
-struct hash_table {
-	size_t *entries;
-	size_t len;
-	size_t size;
-};
-
-size_t hash(struct hash_table* t, size_t val) {
-	return val % t->size;
+size_t hash(struct hash_table* t, LOCS val) {
+	return (val * 10000099961) % t->size;
 }
 
 struct hash_table *hash_new() {
@@ -140,9 +237,9 @@ struct hash_table *hash_new() {
 		fprintf(stderr, "Allocation failed!\n");
 		exit(1);
 	}
-	t->size = 10;
+	t->size = 17;
 	t->len = 0;
-	t->entries = calloc(t->size, sizeof(size_t));
+	t->entries = calloc(t->size, sizeof(LOCS));
 	if (t->entries == NULL) {
 		fprintf(stderr, "Allocation failed!\n");
 		exit(1);
@@ -157,14 +254,14 @@ void hash_destroy(struct hash_table *t) {
 
 void hash_realloc(struct hash_table *t) {
 	size_t old_size = t->size;
-	size_t *old_entries = t->entries;
+	LOCS *old_entries = t->entries;
 	t->size *= 2;
-	t->entries = calloc(t->size, sizeof(size_t));
+	t->entries = calloc(t->size, sizeof(LOCS));
 	if (t->entries == NULL) {
 		fprintf(stderr, "Allocation failed!\n");
 		exit(1);
 	}
-	for(int i=0; i<old_size; i++) {
+	for(size_t i=0; i<old_size; i++) {
 		if (old_entries[i] != 0) {
 			hash_add(t, old_entries[i]);
 		}
@@ -172,7 +269,7 @@ void hash_realloc(struct hash_table *t) {
 	free(old_entries);
 }
 
-size_t hash_insert_pos(struct hash_table *table, size_t val) {
+size_t hash_insert_pos(struct hash_table *table, LOCS val) {
 	size_t h = hash(table, val);
 	while(table->entries[h] && table->entries[h] != val) {
 	       h++;
@@ -183,7 +280,7 @@ size_t hash_insert_pos(struct hash_table *table, size_t val) {
 	return h;
 }
 
-void hash_add(struct hash_table *table, size_t val) {
+void hash_add(struct hash_table *table, LOCS val) {
 	size_t h = hash_insert_pos(table, val);
 	if (table->entries[h] != val) {
 		table->entries[h] = val;
@@ -194,7 +291,7 @@ void hash_add(struct hash_table *table, size_t val) {
 	}
 }
 
-int hash_contains(struct hash_table *table, size_t val) {
+int hash_contains(struct hash_table *table, LOCS val) {
 	size_t h = hash_insert_pos(table, val);
 	return table->entries[h] != 0;
 }
