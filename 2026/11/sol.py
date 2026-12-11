@@ -24,7 +24,7 @@ def run(prog, acc):
         acc += instruction["add"]
     return acc
 
-print("Part 1: ", run(prog, 2026))
+print("Part 1:", run(prog, 2026))
 
 class range:
     __slots__ = ['start', 'end']
@@ -73,79 +73,25 @@ class range:
         return f"{self.__class__.__name__}({self.start}, {self.end})"
 
 
-class rbtree:
-    __slots__ = ["parent", "children", "this", "is_black"]
-    def __init__(self, parent, children, this, is_black):
-        self.parent = parent
-        self.this = this
-        self.children = children
-        self.is_black = is_black == True
-
-    def __contains__(self, x):
-        return self.find_before(x).this == x
-
-    def find_after_or_equal(self, x):
-        # null node whose in-order predecessor's key compares less than the new
-        # x, which in turn compares less than the key of its in-order successor
-        if x < self.this:
-            if self.children[0]:
-                return self.children[0].find_after_or_equal(x)
-            else:
-                return self, 0  # our left child is first in tree, we are greater
-        else:
-            if self.children[1]:
-                return self.children[1].find_after_or_equal(x)
-            else:
-                return self, 1  # our right child is last in tree, we are less or equal
-
-    def _rotate(self, old_root, child):
-        # parent -> [self -> [child, other -> [otherl, otherr]], pother]
-        # [child, self, otherl, other, otherr, parent, pother]
-        # keep self->child in same place; swap other with self
-        # parent -> [other -> [self -> [child, otherl], otherr], pother]
-        # [child, self, otherl, other, otherr, parent, pother]
-        i = self.children.index(child)
-        new_root = self.children[1 - i] # other
-        new_child = new_root.children[i] # otherl
-        self.children[1 - i] = new_child
-        if new_child:
-            new_child.parent = self
-
-        new_root.children[i] = self
-        new_root.parent = self.parent
-        old_parent = self.parent
-        self.parent = new_root
-        if old_parent:
-            parent_i = parent.children.index(self)
-            old_parent.child[parent_i] = new_root
-            return old_root
-        else:
-            assert old_root is self
-            return new_root
-
-
 class range_set:
     __slots__ = ['ranges']
 
     def __init__(self, contents=()):
-        self.ranges = set(contents)
+        self.ranges = list(contents)
 
     def add(self, r):
-        to_merge = set()
-        start = r.start
-        end = r.end
-        for rn in self.ranges:
-            nr = r.merge(rn)
-            if nr is r:
-                pass
-            elif nr is None:
-                return
+        self.ranges.append(r)
+
+    def simplify(self):
+        sorted_r = sorted(self.ranges, key=lambda x: (x.start, x.end))
+        self.ranges = []
+        for r in sorted_r:
+            if not self.ranges:
+                self.ranges.append(r)
+            elif self.ranges[-1].end >= r.start - 1:
+                self.ranges[-1].end = max(self.ranges[-1].end, r.end)
             else:
-                to_merge.add(rn)
-                r = nr
-        for rn in to_merge:
-            self.ranges.remove(rn)
-        self.ranges.add(r)
+                self.ranges.append(r)
 
     def __iter__(self):
         return iter(self.ranges)
@@ -155,6 +101,7 @@ class range_set:
 
     def __repr__(self):
         return f"{self.__class__.__name__}({self.ranges})"
+
 
 def run_for_inputs(prog, out):
     valid = range_set([range(out, out)])
@@ -175,37 +122,14 @@ def run_for_inputs(prog, out):
                 elif ineq == ">":
                     extra = new.above_only_inclusive(thresh + 1)
                     new = v.below_only_inclusive(thresh)
-                #print("v", v, "extra", extra, "new", new)
                 if extra is not None:
                     new_valid.add(extra)
                 if new is not None:
                     new_valid.add(new)
             else:
-                #print("v", v, "new", new)
                 new_valid.add(new)
+        new_valid.simplify()
         valid = new_valid
-#        new_valid_old = set()
-#        for v in valid_old:
-#            new = v
-#            if instruction["add"]:
-#                new -= instruction["add"]
-#            if instruction["sub_from"]:
-#                new = instruction["sub_from"] - new
-#            if instruction["ineq"] is not None:
-#                ineq, thresh = instruction["ineq"]
-#                if ineq == "<" and new < thresh:
-#                    new_valid_old.add(new)
-#                if ineq == ">" and new > thresh:
-#                    new_valid_old.add(new)
-#                if ineq == "<" and v >= thresh:
-#                    new_valid_old.add(v)
-#                if ineq == ">" and v <= thresh:
-#                    new_valid_old.add(v)
-#            else:
-#                new_valid_old.add(new)
-#        valid_old = new_valid_old
-#        print(instruction, len(valid), valid, len(valid_old), sorted(valid_old)[:16])
-        print(instruction, len(valid), len(valid.ranges))
-    return len(valid), len(valid_old)
+    return len(valid)
 
-print("Part 2", run_for_inputs(prog, 2026))
+print("Part 2:", run_for_inputs(prog, 2026))
