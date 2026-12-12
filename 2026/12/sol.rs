@@ -1,44 +1,8 @@
 use std::env;
 use std::fs;
-//use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::collections::VecDeque;
 use std::collections::HashMap;
-
-/*#[derive(Copy, Clone, Eq, PartialEq)]
-struct State {
-    path_len: usize,
-    position: (usize, usize),
-}*/
-
-/*impl Ord for State {
-    fn cmp(&self, other: &Self) -> Ordering {
-        // Notice that the we flip the ordering on costs.
-        // In case of a tie we compare positions - this step is necessary
-        // to make implementations of `PartialEq` and `Ord` consistent.
-        other.path_len.cmp(&self.path_len)
-            .then_with(|| self.position.cmp(&other.position))
-    }
-}
-impl PartialOrd for State {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}*/
-
-    //let coords: Vec<(usize, usize)> = lines.iter().map(parse_line).collect();
-    //fn parse_line(line: &&str) -> (usize, usize) {
-//    let ints: Vec<usize> = line.split(",").map(|x| x.parse::<usize>().unwrap()).collect();
-    //    (ints[0], ints[1])
-    //}
-        
-    //    let mut heap = BinaryHeap::new();
-    //    heap.push(State { path_len: 0, position: (0, 0) });
-    //                        heap.push(State{ path_len: path_len + 1, position: (newx.try_into().unwrap(), newy.try_into().unwrap())});
-    //    while let Some(State { path_len, position }) = heap.pop() {
-    //println!("Lines:\n{:?}", lines);
-    //fn dijk(bests: &mut Vec<Vec<usize>>, grid: &Vec<Vec<bool>>) {
-    //    while let Some(State { path_len, position }) = heap.pop() {
 
 type Coord = (i64, i64);
 
@@ -58,7 +22,7 @@ type Paths = HashMap<EdgeCoord, Vec<(EdgeCoord, i64)>>;
 #[derive(Debug, Clone, Eq, PartialEq)]
 struct State {
     name: char,
-    // Could be Vec<[u8]> exc
+    // Could be Vec<[u8]> except that it renders as an ugly number. :(
     recursive: Vec<Vec<char>>,
     // We could use this, but I don't understand how to specify the lifetime of the owner of the
     // slice. (Also bytes render as numbers in debug which is ugly.)
@@ -167,7 +131,7 @@ fn solve(input : Vec<Vec<Paths>>, scale : i64) -> Paths {
         // full coords
         let mut visited : HashMap<Coord, i64> = HashMap::new();
         queue.push((0, start));
-        // Apparently not allowed: for (weight, coord) in &mut queue {
+        // Apparently not allowed (works for vecdeque): for (weight, coord) in &mut queue {
         while queue.len() > 0 {
             let (weight, coord) = queue.pop().unwrap();
             //println!("Dequeuing {:?} {:?}", weight, coord);
