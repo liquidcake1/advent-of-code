@@ -127,6 +127,9 @@ LOCS make_locs(size_t *robot_list, size_t robot_count, size_t block_size) {
 }
 
 long long unsigned int robot_search(size_t *robot_list, size_t robot_count, char *input, size_t line_length, size_t line_count) {
+	// TODO: Heuristic needed: "solve" fully for one "robot" starting at S,
+	// then refuse to queue if no robot makes forward progress on this
+	// metric (ie. reduces distance)
 	const size_t block_size = line_length * line_count;
 	size_t qsize = line_length * line_count;
 	LOCS *queue = malloc(qsize * sizeof(LOCS));
@@ -148,7 +151,7 @@ long long unsigned int robot_search(size_t *robot_list, size_t robot_count, char
 			minlength++;
 			next_length = qend;
 		}
-		char olds[robot_count];
+		/*char olds[robot_count];
 		LOCS robots_pos_it = robots_pos;
 		for(int r=0; r<robot_count; r++) {
 			size_t robot_pos = robots_pos_it % block_size;
@@ -162,7 +165,7 @@ long long unsigned int robot_search(size_t *robot_list, size_t robot_count, char
 			size_t robot_pos = robots_pos_it % block_size;
 			input[robot_pos] = olds[r];
 			robots_pos_it /= block_size;
-		}
+		}*/
 		// look at 4 cells around robot.
 		// Explore into any dot.
 		for(int mul = 1; mul < line_length + 1; mul += line_length - 1) {
